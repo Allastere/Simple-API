@@ -1,14 +1,22 @@
-import uuid
-from fastapi import FastAPI, Body, status
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi import FastAPI, status, Body
+from pydantic import BaseModel
+from datetime import datetime
+from fastapi.responses import JSONResponse
 
-class Person:
-    def __init__(self, name, age):
-        self.name = name
-        self.age = age
-        self.id = str(uuid.uuid4())
 
-people = [Person("Egor", 38), Person("Jacson", 18), Person("Jerry", 33)]
+class Person(BaseModel):
+    id : int
+    name : str
+    age : int
+
+class CreatePerson(BaseModel):
+    name: str
+    age: int
+
+app = FastAPI()
+
+global_id = 1
+people: list[Person] = []
 
 def find_person(id):
     for person in people:
@@ -17,50 +25,48 @@ def find_person(id):
     return None
 
 
-app = FastAPI()
-
-@app.get("/")
-async def main():
-    return FileResponse("public/index.html")
-
-@app.get("/api/users")
+@app.get("/users")
 def get_people():
     return people
 
-@app.get("/api/users/{id}")
-def get_person(id):
+@app.get("/users/{id}")
+def get_person(id: int):
     person = find_person(id)
-    print(person)
+    if person is None:
+        return JSONResponse(
+            status_code= status.HTTP_404_NOT_FOUND, 
+            content={"message": "Not found"})
+    return person
+
+@app.post("/users")
+def create_person(person: CreatePerson):
+    global global_id
+    new_person = Person(
+        id = global_id,
+        name = person.name,
+        age = person.age
+    )
+    global_id += 1
+    people.append(new_person)
+    return new_person
+
+@app.put("/users/{id}")
+def edit_person(id: int, data: CreatePerson):
+    person = find_person(id)
+    if person is None:
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND, 
+            content={"message": "Not found"})
+    person.name = data.name
+    person.age = data.age
+    return person
+
+@app.delete("/users/{id}")
+def delete_person(id : int):
+    person = find_person(id)
     if person == None:
         return JSONResponse(
-            status_code = status.HTTP_404_NOT_FOUND,
-            content = {"message": "Пользователь не найден"})
-    return person
-
-
-@app.post("/api/users")
-def create_person(data = Body()):
-    person = Person(data["name"], data["age"])
-    people.append(person)
-    return person
-
-@app.put("/api/users")
-def edit_person(data = Body()):
-    person = find_person(data["id"])
-    if person == None:
-        return JSONResponse( 
-            status_code= status.HTTP_404_NOT_FOUND, 
-            content={"message": "Пользователь не найден"})
-    person.age = data["age"]
-    person.name = data["name"]
-    return person
-
-@app.delete("/api/users/{id}")
-def delete_person(id):
-    person = find_person(id)
-    if person == None:
-        return JSONResponse( 
-            status_code= status.HTTP_404_NOT_FOUND, 
-            content={"message": "Пользователь не найден"})
+            status_code=status.HTTP_404_NOT_FOUND, 
+            content={"message": "Not found"})
     people.remove(person)
     return person
